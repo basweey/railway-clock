@@ -158,10 +158,13 @@ const fmt=t=>t==null?'—':String(Math.floor(t/3600)%24).padStart(2,'0')+':'+Str
 const LOCATION_DAY=86400;
 const locationTrips=new Map(DB.trips.map(t=>[t.no,t]));
 function wibSeconds(now=new Date()){return ((Math.floor(now.getTime()/1000)+7*3600)%LOCATION_DAY+LOCATION_DAY)%LOCATION_DAY;}
+function locationDuration(seconds){
+ const d=Math.max(0,Math.ceil(seconds)),pad=n=>String(n).padStart(2,'0');
+ return pad(Math.floor(d/3600))+' jam '+pad(Math.floor(d/60)%60)+' menit '+pad(d%60)+' detik';
+}
 function locationCountdown(next,at,gap=false){
  if(!next||!Number.isFinite(next.arr)||next.arr<=at||!['stop','pass'].includes(next.r[3]))return '';
- const d=Math.ceil(next.arr-at), pad=n=>String(n).padStart(2,'0');
- return (next.r[3]==='pass'?'Melintas':'Tiba')+' dalam '+pad(Math.floor(d/3600))+' jam '+pad(Math.floor(d/60)%60)+' menit '+pad(d%60)+' detik · '+nm(next.r[0])+(gap?' (jadwal berikutnya yang tersedia)':'');
+ return (next.r[3]==='pass'?'Melintas':'Tiba')+' dalam '+locationDuration(next.arr-at)+' · '+nm(next.r[0])+(gap?' (jadwal berikutnya yang tersedia)':'');
 }
 function estimateTrainLocation(t,nowSec){
  const rows=t.rows,start=rows[0][2]??rows[0][1],end=rows.at(-1)[1]??rows.at(-1)[2];
@@ -171,7 +174,7 @@ function estimateTrainLocation(t,nowSec){
  if(at===undefined){return nowSec<start?{state:'waiting',label:'Belum berangkat',info:'Jadwal berangkat '+fmt(start)+' WIB dari '+nm(rows[0][0])}:{state:'done',label:'Perjalanan terjadwal selesai',info:'Jadwal akhir '+fmt(end)+' WIB di '+nm(rows.at(-1)[0])};}
  const points=rows.map((r,i)=>({r,i,arr:r[1]??r[2],dep:r[2]??r[1]})).filter(p=>Number.isFinite(p.arr)&&Number.isFinite(p.dep));
  const stop=points.find(p=>p.r[3]==='stop'&&p.r[1]!=null&&p.r[2]!=null&&at>=p.arr&&at<p.dep);
- if(stop){const next=points.find(p=>p.i>stop.i&&p.arr>at);return {state:'stop',label:'Berhenti di '+nm(stop.r[0])+' ('+stop.r[0]+')',info:'Jadwal berangkat '+fmt(stop.dep)+' WIB',countdown:locationCountdown(next,at,!!next&&next.i>stop.i+1)};}
+ if(stop)return {state:'stop',label:'Berhenti di '+nm(stop.r[0])+' ('+stop.r[0]+')',info:'Jadwal berangkat '+fmt(stop.dep)+' WIB',countdown:'Berangkat dalam '+locationDuration(stop.dep-at)+' · '+nm(stop.r[0])};
  let prev=null,next=null;
  for(const p of points){if(p.dep<=at)prev=p;else if(p.arr>at){next=p;break;}}
  if(!prev||!next)return {state:'unknown',label:'Lokasi belum dapat diperkirakan',info:'Jam lintasan tidak lengkap.'};
@@ -184,7 +187,7 @@ function refreshLocations(now=new Date()){
  document.querySelectorAll('[data-rc-location]').forEach(el=>{const t=locationTrips.get(el.dataset.rcLocation);if(!t)return;const s=estimateTrainLocation(t,sec),active=s.state==='moving'||s.state==='stop';let value=(active?'~ ':'')+s.label+(s.countdown?' · '+s.countdown:'');if(el.textContent!==value)el.textContent=value;el.dataset.state=s.state;});
  const el=$('rc-location-detail'),t=locationTrips.get(selected);if(!el||!t)return;
  const s=estimateTrainLocation(t,sec),active=s.state==='moving'||s.state==='stop';el.dataset.state=s.state;
- const label=el.querySelector('.rc-loc-label'),info=el.querySelector('.rc-loc-info'),countdown=el.querySelector('.rc-loc-countdown'),target=el.querySelector('.rc-loc-target');const v=(active?'~ ':'')+s.label;const parts=(s.countdown||'').split(' · '),clockText=parts.shift()||'',targetText=parts.join(' · ');const detail=(targetText?'Menuju stasiun '+targetText:s.info)+(t.fac?' · Jika KA fakultatif dijalankan':'');if(label.textContent!==v)label.textContent=v;if(info.textContent!==detail)info.textContent=detail;if(countdown.textContent!==clockText)countdown.textContent=clockText;if(target.textContent!==targetText)target.textContent=targetText;
+ const label=el.querySelector('.rc-loc-label'),info=el.querySelector('.rc-loc-info'),countdown=el.querySelector('.rc-loc-countdown'),target=el.querySelector('.rc-loc-target');const v=(active?'~ ':'')+s.label;const parts=(s.countdown||'').split(' · '),clockText=parts.shift()||'',targetText=parts.join(' · ');const detail=(s.state==='stop'?s.info:targetText?'Menuju stasiun '+targetText:s.info)+(t.fac?' · Jika KA fakultatif dijalankan':'');if(label.textContent!==v)label.textContent=v;if(info.textContent!==detail)info.textContent=detail;if(countdown.textContent!==clockText)countdown.textContent=clockText;if(target.textContent!==targetText)target.textContent=targetText;
 }
 
 function tick(){const now=new Date();$('clock').textContent=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(now);$('date').textContent=new Intl.DateTimeFormat('id-ID',{timeZone:'Asia/Jakarta',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(now)+' · WIB';refreshLocations(now)}
